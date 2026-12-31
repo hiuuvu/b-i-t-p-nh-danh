@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mô phỏng Hệ thống Quản lý Ô tô Kết nối Mạng</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Typography & Base */
+    :root {
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --accent: #0ea5e9;
+      --bg-app: #f1f5f9;
+      --card-bg: #ffffff;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 45%, #eef2ff 100%);
+      color: #0f172a;
+      min-height: 100vh;
+    }
+
+    /* Smooth transitions */
+    .node-circle {
+      transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .node-active {
+      filter: drop-shadow(0 0 12px rgba(14, 165, 233, 0.75));
+      transform-origin: center;
+    }
+
+    .node-found {
+      filter: drop-shadow(0 0 14px rgba(16, 185, 129, 0.85));
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.8; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+
+    .pulse-ring {
+      animation: pulseRing 1.3s ease-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+
+    .animated-edge {
+      stroke-dasharray: 8 4;
+      animation: dashFlow 0.7s linear infinite;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 6px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="antialiased pb-12">
+
+  <!-- Toast Notification (Thay thế alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+          <!-- Car / Network SVG Icon -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+            Mô phỏng Hệ thống Quản lý Ô tô Kết nối Mạng
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500">
+            Mạng phân tán 4 nút <span class="font-semibold text-sky-700">[3, 9, 17, 25]</span> &bull; Vòng DHT-Chord <span class="font-semibold text-indigo-600">M = 32</span> &bull; Nhóm Multicast <span class="font-semibold text-teal-600">G1[3,9], G2[17,25]</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button id="btn-run-demo" onclick="runScenarioDemo()"
+          class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white font-semibold text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+          </svg>
+          <span>Chạy kịch bản mẫu (CAR_01: 3 → 9 → 17 → 25)</span>
+        </button>
+
+        <button id="btn-reset" onclick="resetSystem()"
+          class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-medium text-sm shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Đặt lại hệ thống</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-6">
+
+    <!-- Top Grid: Controls (Left) & Visualization (Right) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+      <!-- Left Panel: Car Management & Search Controls -->
+      <div class="xl:col-span-4 space-y-6">
+
+        <!-- Card 1: Quản lý & Di chuyển Ô tô -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+              1. Quản lý &amp; Di chuyển Ô tô
+            </h2>
+            <span id="car-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+              4 ô tô
+            </span>
+          </div>
+
+          <!-- Add Car Form -->
+          <form onsubmit="handleAddCar(event)" class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 mb-4">
+            <p class="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2.5">Thêm ô tô mới</p>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <input id="input-new-car-id" type="text" placeholder="VD: CAR_05" required
+                class="sm:col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 uppercase" />
+              <select id="select-new-car-node"
+                class="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <option value="3">Nút 3</option>
+                <option value="9">Nút 9</option>
+                <option value="17">Nút 17</option>
+                <option value="25">Nút 25</option>
+              </select>
+              <button type="submit"
+                class="sm:col-span-3 px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition cursor-pointer">
+                Thêm
+              </button>
+            </div>
+          </form>
+
+          <!-- Move Car Form -->
+          <form onsubmit="handleMoveCar(event)" class="bg-indigo-50/60 rounded-xl p-3.5 border border-indigo-100">
+            <p class="text-xs font-semibold text-indigo-700 uppercase tracking-wider mb-2.5">Di chuyển ô tô giữa các nút</p>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <select id="select-move-car"
+                class="sm:col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              </select>
+              <select id="select-move-target"
+                class="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="3">Tới nút 3</option>
+                <option value="9" selected>Tới nút 9</option>
+                <option value="17">Tới nút 17</option>
+                <option value="25">Tới nút 25</option>
+              </select>
+              <button type="submit"
+                class="sm:col-span-3 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition cursor-pointer">
+                Đi
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Card 2: Tìm kiếm & Chạy Hoạt ảnh -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              2. Tìm kiếm theo định danh
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 mb-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Ô tô cần tìm</label>
+              <select id="select-search-car"
+                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Nút nguồn</label>
+              <select id="select-search-start"
+                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <option value="3" selected>Nút 3</option>
+                <option value="9">Nút 9</option>
+                <option value="17">Nút 17</option>
+                <option value="25">Nút 25</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Nhóm Multicast</label>
+              <select id="select-multicast-group"
+                class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <option value="G1">G1 [3, 9]</option>
+                <option value="G2" selected>G2 [17, 25]</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Method Buttons -->
+          <div class="grid grid-cols-2 gap-2 mb-4">
+            <button onclick="runSingleMethod('broadcast')"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 text-xs sm:text-sm font-medium transition cursor-pointer text-left flex items-center justify-between">
+              <span>1. Broadcast</span>
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            </button>
+            <button onclick="runSingleMethod('multicast')"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 text-xs sm:text-sm font-medium transition cursor-pointer text-left flex items-center justify-between">
+              <span>2. Multicast</span>
+              <span class="w-2 h-2 rounded-full bg-teal-500"></span>
+            </button>
+            <button onclick="runSingleMethod('forwarding')"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 text-xs sm:text-sm font-medium transition cursor-pointer text-left flex items-center justify-between">
+              <span>3. Forwarding Ptr</span>
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            </button>
+            <button onclick="runSingleMethod('home')"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 text-xs sm:text-sm font-medium transition cursor-pointer text-left flex items-center justify-between">
+              <span>4. Home-based</span>
+              <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+            </button>
+            <button onclick="runSingleMethod('chord')"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 text-xs sm:text-sm font-medium transition cursor-pointer text-left flex items-center justify-between">
+              <span>5. DHT - Chord</span>
+              <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+            </button>
+            <button onclick="runSingleMethod('hierarchical')"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 text-xs sm:text-sm font-medium transition cursor-pointer text-left flex items-center justify-between">
+              <span>6. Hierarchical</span>
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            </button>
+          </div>
+
+          <button onclick="compareAllMethods()"
+            class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm hover:shadow transition flex items-center justify-center gap-2 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            <span>So sánh tất cả phương pháp</span>
+          </button>
+        </section>
+
+      </div>
+
+      <!-- Right Panel: Interactive SVG Network Visualization -->
+      <section class="xl:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+              Trực quan hóa Mạng phân tán
+            </h2>
+            <p id="active-status-text" class="text-xs text-slate-500 mt-0.5">
+              Chọn một phương pháp tìm kiếm hoặc bấm "Chạy kịch bản mẫu" để xem hoạt ảnh đường đi.
+            </p>
+          </div>
+
+          <!-- View Tabs -->
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 self-start">
+            <button id="tab-ring" onclick="switchView('ring')"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-white text-sky-700 shadow-sm">
+              Vòng mạng (Chord)
+            </button>
+            <button id="tab-tree" onclick="switchView('tree')"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">
+              Cây phân cấp
+            </button>
+            <button id="tab-both" onclick="switchView('both')"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">
+              Song song
+            </button>
+          </div>
+        </div>
+
+        <!-- SVG Canvas Area -->
+        <div id="viz-container" class="grid grid-cols-1 gap-4 flex-1 items-center">
+          <!-- Ring View -->
+          <div id="ring-panel" class="relative bg-slate-50/70 rounded-2xl border border-slate-200/90 overflow-hidden flex items-center justify-center min-h-[380px]">
+            <div class="absolute top-3 left-3 text-[11px] font-semibold text-slate-500 bg-white/90 px-2.5 py-1 rounded-lg border border-slate-200">
+              Sơ đồ vòng Chord (M = 32) &amp; Forwarding Pointers
+            </div>
+            <div class="absolute top-3 right-3 flex items-center gap-2 text-[11px] text-slate-600 bg-white/90 px-2.5 py-1 rounded-lg border border-slate-200">
+              <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-rose-500 inline-block"></span> Con trỏ chuyển tiếp</span>
+              <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-sky-500 inline-block"></span> Đường tìm kiếm</span>
+            </div>
+            <svg id="svg-ring" viewBox="0 0 600 420" class="w-full h-auto max-h-[420px] select-none"></svg>
+          </div>
+
+          <!-- Hierarchical Tree View -->
+          <div id="tree-panel" class="hidden relative bg-slate-50/70 rounded-2xl border border-slate-200/90 overflow-hidden flex items-center justify-center min-h-[380px]">
+            <div class="absolute top-3 left-3 text-[11px] font-semibold text-slate-500 bg-white/90 px-2.5 py-1 rounded-lg border border-slate-200">
+              Sơ đồ cây thư mục phân cấp (Hierarchical)
+            </div>
+            <svg id="svg-tree" viewBox="0 0 600 420" class="w-full h-auto max-h-[420px] select-none"></svg>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Banner -->
+        <div id="animation-banner" class="mt-4 px-4 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs sm:text-sm text-sky-900 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 font-medium truncate">
+            <span class="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span>
+            <span id="animation-step-text">Hệ thống đã sẵn sàng. 4 ô tô đã được khởi tạo tại 4 nút mạng.</span>
+          </div>
+          <span id="animation-step-badge" class="shrink-0 text-xs font-bold px-2.5 py-0.5 rounded-md bg-white text-sky-700 border border-sky-200">
+            Sẵn sàng
+          </span>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Middle Section: Car Table -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span>
+          Bảng Danh sách Ô tô trong Hệ thống
+        </h2>
+        <span class="text-xs text-slate-500">Hàm băm Chord: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-indigo-700 font-mono">hash(car_id) % 32</code></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+              <th class="py-3 px-4 font-semibold">Mã xe (ID)</th>
+              <th class="py-3 px-4 font-semibold text-center">Nút Home</th>
+              <th class="py-3 px-4 font-semibold text-center">Nút hiện tại</th>
+              <th class="py-3 px-4 font-semibold">Địa chỉ IP truy cập</th>
+              <th class="py-3 px-4 font-semibold text-center">Chord Key</th>
+              <th class="py-3 px-4 font-semibold text-center">Chord Owner</th>
+              <th class="py-3 px-4 font-semibold">Lịch sử di chuyển</th>
+            </tr>
+          </thead>
+          <tbody id="cars-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Bottom Section: Comparison Table, Bar Chart & System Log -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+      <!-- Comparison Table & Bar Chart -->
+      <section class="xl:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              Kết quả So sánh các Phương pháp Tìm kiếm
+            </h2>
+            <p id="comparison-subtitle" class="text-xs text-slate-500 mt-0.5">
+              Chưa có dữ liệu so sánh. Hãy bấm nút "So sánh tất cả phương pháp".
+            </p>
+          </div>
+        </div>
+
+        <!-- Visual Bar Chart -->
+        <div id="chart-container" class="bg-slate-50 rounded-xl border border-slate-200 p-4">
+          <p class="text-xs font-semibold text-slate-600 mb-3">Biểu đồ trực quan: Số nút cần liên hệ (ít hơn là hiệu quả hơn)</p>
+          <div id="bar-chart" class="space-y-2.5">
+            <p class="text-xs text-slate-400 italic py-4 text-center">Dữ liệu biểu đồ sẽ hiển thị tại đây sau khi chạy so sánh.</p>
+          </div>
+        </div>
+
+        <!-- Comparison Detail Table -->
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                <th class="py-2.5 px-3 font-semibold">Phương pháp</th>
+                <th class="py-2.5 px-3 font-semibold">Địa chỉ tìm thấy</th>
+                <th class="py-2.5 px-3 font-semibold">Đường đi (chuỗi nút)</th>
+                <th class="py-2.5 px-3 font-semibold text-center">Số nút</th>
+                <th class="py-2.5 px-3 font-semibold">Giải thích từng bước</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
+              <tr>
+                <td colspan="5" class="py-6 text-center text-slate-400 italic">
+                  Bấm "So sánh tất cả phương pháp" hoặc "Chạy kịch bản mẫu" để xem bảng kết quả chi tiết.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- System Log -->
+      <section class="xl:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+            Nhật ký hệ thống (Log)
+          </h2>
+          <button onclick="clearLogs()" class="text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer">
+            Xóa log
+          </button>
+        </div>
+        <div id="log-container" class="flex-1 bg-slate-900 text-slate-100 rounded-xl p-3.5 font-mono text-xs space-y-1.5 overflow-y-auto max-h-[460px] min-h-[300px]">
+        </div>
+      </section>
+
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CẤU HÌNH HỆ THỐNG & TRẠNG THÁI (STATE)
+    // =========================================================================
+    const NETWORK_NODES = [3, 9, 17, 25];
+    const RING_SIZE = 32;
+    const MULTICAST_GROUPS = {
+      G1: [3, 9],
+      G2: [17, 25]
+    };
+
+    const TREE_PARENT = {
+      3: 'R1', 9: 'R1',
+      17: 'R2', 25: 'R2',
+      R1: 'ROOT', R2: 'ROOT',
+      ROOT: null
+    };
+
+    // Vị trí tọa độ cố định trên SVG (viewBox 600x420)
+    const RING_COORDS = {
+      3:  { x: 300, y: 78,  angleDeg: -90 },
+      9:  { x: 465, y: 210, angleDeg: 0   },
+      17: { x: 300, y: 342, angleDeg: 90  },
+      25: { x: 135, y: 210, angleDeg: 180 }
+    };
+
+    const TREE_COORDS = {
+      ROOT: { x: 300, y: 65  },
+      R1:   { x: 165, y: 185 },
+      R2:   { x: 435, y: 185 },
+      3:    { x: 95,  y: 330 },
+      9:    { x: 235, y: 330 },
+      17:   { x: 365, y: 330 },
+      25:   { x: 505, y: 330 }
+    };
+
+    let state = {};
+    let currentView = 'ring'; // 'ring' | 'tree' | 'both'
+    let animationTimer = null;
+    let highlightedNodes = [];
+    let highlightedEdges = [];
+    let foundNode = null;
+
+    // Hàm băm nhất quán (deterministic) để tính khóa Chord (0..31) & hậu tố IP
+    function simpleHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return Math.abs(h);
+    }
+
+    function getChordKey(carId) {
+      return simpleHash(carId) % RING_SIZE;
+    }
+
+    function getChordSuccessor(key) {
+      for (const n of NETWORK_NODES) {
+        if (n >= key) return n;
+      }
+      return NETWORK_NODES[0];
+    }
+
+    function getNextRingNode(nodeId) {
+      const idx = NETWORK_NODES.indexOf(nodeId);
+      return NETWORK_NODES[(idx + 1) % NETWORK_NODES.length];
+    }
+
+    function generateIP(nodeId, carId) {
+      const host = (simpleHash(carId + '_ip') % 200) + 10;
+      return `10.0.${nodeId}.${host}`;
+    }
+
+    // Khởi tạo / Reset toàn bộ cấu trúc dữ liệu
+    function initState() {
+      state = {
+        cars: {},
+        nodeStorage: { 3: {}, 9: {}, 17: {}, 25: {} },
+        forwardingPointers: { 3: {}, 9: {}, 17: {}, 25: {} },
+        homeRegistry: { 3: {}, 9: {}, 17: {}, 25: {} },
+        chordTable: { 3: {}, 9: {}, 17: {}, 25: {} },
+        hierarchy: { ROOT: {}, R1: {}, R2: {}, 3: {}, 9: {}, 17: {}, 25: {} }
+      };
+
+      addLog('Hệ thống khởi tạo: 4 nút mạng [3, 9, 17, 25], vòng Chord M = 32.', 'system');
+
+      // 4 ô tô mặc định
+      addCarInternal('CAR_01', 3);
+      addCarInternal('CAR_02', 9);
+      addCarInternal('CAR_03', 17);
+      addCarInternal('CAR_04', 25);
+
+      clearHighlights();
+      renderAll();
+    }
+
+    function updateHierarchy(carId, newNode) {
+      Object.keys(state.hierarchy).forEach(k => delete state.hierarchy[k][carId]);
+      let curr = newNode;
+      state.hierarchy[curr][carId] = curr;
+      while (TREE_PARENT[curr] !== null) {
+        const parent = TREE_PARENT[curr];
+        state.hierarchy[parent][carId] = curr;
+        curr = parent;
+      }
+    }
+
+    function addCarInternal(carId, initialNode) {
+      const id = carId.trim().toUpperCase();
+      if (!id) return false;
+      if (state.cars[id]) {
+        showToast(`Ô tô ${id} đã tồn tại trong hệ thống!`, 'error');
+        return false;
+      }
+      const node = Number(initialNode);
+      const addr = generateIP(node, id);
+      const key = getChordKey(id);
+      const owner = getChordSuccessor(key);
+
+      state.cars[id] = {
+        id,
+        homeNode: node,
+        currentNode: node,
+        address: addr,
+        chordKey: key,
+        chordOwner: owner,
+        history: [node]
+      };
+
+      state.nodeStorage[node][id] = addr;
+      state.homeRegistry[node][id] = { node, addr };
+      state.chordTable[owner][id] = { node, addr };
+      updateHierarchy(id, node);
+
+      addLog(`[KHỞI TẠO] ${id} tại nút ${node} | IP: ${addr} | Chord Key: ${key} (Owner: ${owner})`, 'info');
+      return true;
+    }
+
+    function moveCarInternal(carId, targetNode) {
+      const car = state.cars[carId];
+      if (!car) return false;
+      const oldNode = car.currentNode;
+      const newNode = Number(targetNode);
+      if (oldNode === newNode) {
+        showToast(`${carId} đang ở sẵn nút ${newNode}.`, 'warning');
+        return false;
+      }
+
+      const newAddr = generateIP(newNode, carId);
+
+      // 1. Lưu trữ thực tế
+      delete state.nodeStorage[oldNode][carId];
+      state.nodeStorage[newNode][carId] = newAddr;
+
+      // 2. Forwarding Pointer tại nút cũ
+      state.forwardingPointers[oldNode][carId] = newNode;
+
+      // 3. Home-based
+      state.homeRegistry[car.homeNode][carId] = { node: newNode, addr: newAddr };
+
+      // 4. Chord Table
+      state.chordTable[car.chordOwner][carId] = { node: newNode, addr: newAddr };
+
+      // 5. Hierarchical
+      updateHierarchy(carId, newNode);
+
+      car.currentNode = newNode;
+      car.address = newAddr;
+      car.history.push(newNode);
+
+      addLog(`[DI CHUYỂN] ${carId}: nút ${oldNode} → nút ${newNode} | IP mới: ${newAddr} (ghi Forwarding Ptr tại ${oldNode})`, 'move');
+      return true;
+    }
+
+    // =========================================================================
+    // 2. CÀI ĐẶT 6 THUẬT TOÁN TÌM KIẾM
+    // =========================================================================
+    function searchBroadcast(carId, startNode) {
+      const start = Number(startNode);
+      const idx = NETWORK_NODES.indexOf(start);
+      const order = NETWORK_NODES.slice(idx).concat(NETWORK_NODES.slice(0, idx));
+      const path = [];
+      const steps = [];
+      for (const n of order) {
+        path.push(n);
+        if (state.nodeStorage[n][carId]) {
+          const addr = state.nodeStorage[n][carId];
+          steps.push(`Hỏi nút ${n}: TÌM THẤY (${addr})`);
+          return { key: 'broadcast', name: 'Broadcast', color: '#f59e0b', addr, path, steps };
+        }
+        steps.push(`Hỏi nút ${n}: không có`);
+      }
+      return { key: 'broadcast', name: 'Broadcast', color: '#f59e0b', addr: null, path, steps };
+    }
+
+    function searchMulticast(carId, groupName) {
+      const group = MULTICAST_GROUPS[groupName] || MULTICAST_GROUPS.G2;
+      const path = [];
+      const steps = [];
+      for (const n of group) {
+        path.push(n);
+        if (state.nodeStorage[n][carId]) {
+          const addr = state.nodeStorage[n][carId];
+          steps.push(`Nhóm ${groupName} hỏi nút ${n}: TÌM THẤY (${addr})`);
+          return { key: 'multicast', name: `Multicast (${groupName})`, color: '#14b8a6', addr, path, steps };
+        }
+        steps.push(`Nhóm ${groupName} hỏi nút ${n}: không có`);
+      }
+      steps.push(`Không tìm thấy trong nhóm ${groupName} [${group.join(', ')}]`);
+      return { key: 'multicast', name: `Multicast (${groupName})`, color: '#14b8a6', addr: null, path, steps };
+    }
+
+    function searchForwardingPointers(carId, startNode) {
+      let curr = Number(startNode);
+      const path = [];
+      const steps = [];
+      const visited = new Set();
+      while (!visited.has(curr)) {
+        visited.add(curr);
+        path.push(curr);
+        if (state.nodeStorage[curr][carId]) {
+          const addr = state.nodeStorage[curr][carId];
+          steps.push(`Nút ${curr}: TÌM THẤY (${addr})`);
+          return { key: 'forwarding', name: 'Forwarding Pointers', color: '#f43f5e', addr, path, steps };
+        }
+        if (state.forwardingPointers[curr][carId] !== undefined) {
+          const next = state.forwardingPointers[curr][carId];
+          steps.push(`Nút ${curr} chuyển tiếp → ${next}`);
+          curr = next;
+        } else {
+          steps.push(`Nút ${curr}: không có con trỏ`);
+          break;
+        }
+      }
+      return { key: 'forwarding', name: 'Forwarding Pointers', color: '#f43f5e', addr: null, path, steps };
+    }
+
+    function searchHomeBased(carId, startNode) {
+      const start = Number(startNode);
+      const car = state.cars[carId];
+      if (!car) return { key: 'home', name: 'Home-based', color: '#0ea5e9', addr: null, path: [start], steps: ['Xe không tồn tại'] };
+
+      const home = car.homeNode;
+      const path = [start];
+      const steps = [];
+
+      if (home !== start) {
+        path.push(home);
+        steps.push(`Nút ${start} hỏi nút Home (${home})`);
+      } else {
+        steps.push(`Nút ${start} chính là Home`);
+      }
+
+      const info = state.homeRegistry[home][carId];
+      if (info) {
+        if (info.node !== path[path.length - 1]) {
+          path.push(info.node);
+          steps.push(`Home chỉ tới nút ${info.node}: TÌM THẤY (${info.addr})`);
+        } else {
+          steps.push(`Xe đang ở ngay nút Home (${info.node}): TÌM THẤY (${info.addr})`);
+        }
+        return { key: 'home', name: 'Home-based', color: '#0ea5e9', addr: info.addr, path, steps };
+      }
+      return { key: 'home', name: 'Home-based', color: '#0ea5e9', addr: null, path, steps };
+    }
+
+    function searchChord(carId, startNode) {
+      const start = Number(startNode);
+      const key = getChordKey(carId);
+      const owner = getChordSuccessor(key);
+      const path = [start];
+      const steps = [`hash(${carId})%32 = ${key} → Successor: nút ${owner}`];
+
+      let curr = start;
+      while (curr !== owner) {
+        const nxt = getNextRingNode(curr);
+        path.push(nxt);
+        steps.push(`Duyệt vòng ${curr} → ${nxt}`);
+        curr = nxt;
+      }
+
+      const info = state.chordTable[owner][carId];
+      if (info) {
+        if (info.node !== path[path.length - 1]) {
+          path.push(info.node);
+          steps.push(`Owner ${owner} chỉ tới nút ${info.node}: TÌM THẤY (${info.addr})`);
+        } else {
+          steps.push(`Owner ${owner} giữ xe: TÌM THẤY (${info.addr})`);
+        }
+        return { key: 'chord', name: 'DHT - Chord', color: '#6366f1', addr: info.addr, path, steps };
+      }
+      return { key: 'chord', name: 'DHT - Chord', color: '#6366f1', addr: null, path, steps };
+    }
+
+    function searchHierarchical(carId, startNode) {
+      let curr = Number(startNode);
+      const path = [curr];
+      const steps = [];
+
+      // Bước 1: Đi lên nút cha cho tới khi thấy thông tin xe
+      while (state.hierarchy[curr][carId] === undefined && TREE_PARENT[curr] !== null) {
+        const parent = TREE_PARENT[curr];
+        steps.push(`${curr} không biết → hỏi ${parent}`);
+        curr = parent;
+        path.push(curr);
+      }
+
+      if (state.hierarchy[curr][carId] === undefined) {
+        return { key: 'hierarchical', name: 'Hierarchical', color: '#10b981', addr: null, path, steps: ['Không tìm thấy trong cây'] };
+      }
+
+      // Bước 2: Đi xuống nút con theo con trỏ phân cấp
+      while (state.hierarchy[curr][carId] !== curr) {
+        const next = state.hierarchy[curr][carId];
+        steps.push(`${curr} chỉ xuống ${next}`);
+        curr = next;
+        path.push(curr);
+      }
+
+      if (typeof curr === 'number' && state.nodeStorage[curr][carId]) {
+        const addr = state.nodeStorage[curr][carId];
+        steps.push(`Lá ${curr}: TÌM THẤY (${addr})`);
+        return { key: 'hierarchical', name: 'Hierarchical', color: '#10b981', addr, path, steps };
+      }
+
+      return { key: 'hierarchical', name: 'Hierarchical', color: '#10b981', addr: null, path, steps };
+    }
+
+    // =========================================================================
+    // 3. TƯƠNG TÁC GIAO DIỆN & HOẠT ẢNH
+    // =========================================================================
+    function stopAnimation() {
+      if (animationTimer) {
+        clearInterval(animationTimer);
+        animationTimer = null;
+      }
+    }
+
+    function clearHighlights() {
+      stopAnimation();
+      highlightedNodes = [];
+      highlightedEdges = [];
+      foundNode = null;
+    }
+
+    function animateSearchResult(result) {
+      clearHighlights();
+
+      // Tự động chuyển sang góc nhìn phù hợp nếu là Hierarchical
+      if (result.key === 'hierarchical' && currentView === 'ring') {
+        switchView('tree');
+      } else if (result.key !== 'hierarchical' && currentView === 'tree') {
+        switchView('ring');
+      }
+
+      const path = result.path;
+      let stepIdx = 0;
+
+      document.getElementById('active-status-text').innerHTML =
+        `Đang chạy <span class="font-bold text-sky-700">${result.name}</span> &bull; Đường đi: <span class="font-mono font-semibold">${path.join(' → ')}</span>`;
+      document.getElementById('animation-step-badge').textContent = `Bước 0/${path.length}`;
+
+      function advance() {
+        if (stepIdx >= path.length) {
+          stopAnimation();
+          if (result.addr) {
+            foundNode = path[path.length - 1];
+            document.getElementById('animation-step-text').textContent =
+              `Hoàn tất [${result.name}]: Tìm thấy tại nút ${foundNode} với địa chỉ ${result.addr} (${path.length} nút liên hệ).`;
+            document.getElementById('animation-step-badge').textContent = `Hoàn tất (${path.length} nút)`;
+          } else {
+            document.getElementById('animation-step-text').textContent =
+              `Hoàn tất [${result.name}]: Không tìm thấy ô tô trong phạm vi tìm kiếm.`;
+            document.getElementById('animation-step-badge').textContent = `Không thấy`;
+          }
+          renderSVGs();
+          return;
+        }
+
+        const currentNode = path[stepIdx];
+        highlightedNodes.push(currentNode);
+        if (stepIdx > 0) {
+          highlightedEdges.push([path[stepIdx - 1], currentNode]);
+        }
+
+        document.getElementById('animation-step-text').textContent =
+          result.steps[stepIdx] || `Đang liên hệ nút ${currentNode}...`;
+        document.getElementById('animation-step-badge').textContent = `Bước ${stepIdx + 1}/${path.length}`;
+
+        renderSVGs();
+        stepIdx++;
+      }
+
+      advance();
+      animationTimer = setInterval(advance, 650);
+    }
+
+    function runSingleMethod(methodKey) {
+      const carId = document.getElementById('select-search-car').value;
+      const startNode = Number(document.getElementById('select-search-start').value);
+      const groupName = document.getElementById('select-multicast-group').value;
+      if (!carId) return;
+
+      let res;
+      if (methodKey === 'broadcast') res = searchBroadcast(carId, startNode);
+      else if (methodKey === 'multicast') res = searchMulticast(carId, groupName);
+      else if (methodKey === 'forwarding') res = searchForwardingPointers(carId, startNode);
+      else if (methodKey === 'home') res = searchHomeBased(carId, startNode);
+      else if (methodKey === 'chord') res = searchChord(carId, startNode);
+      else if (methodKey === 'hierarchical') res = searchHierarchical(carId, startNode);
+
+      addLog(`[TÌM KIẾM - ${res.name}] Tìm ${carId} từ nút ${startNode} → ${res.path.join(' -> ')} (${res.path.length} nút) | KQ: ${res.addr || 'Không thấy'}`, 'search');
+      animateSearchResult(res);
+    }
+
+    function compareAllMethods() {
+      const carId = document.getElementById('select-search-car').value;
+      const startNode = Number(document.getElementById('select-search-start').value);
+      const groupName = document.getElementById('select-multicast-group').value;
+      if (!carId) return;
+
+      const results = [
+        searchBroadcast(carId, startNode),
+        searchMulticast(carId, groupName),
+        searchForwardingPointers(carId, startNode),
+        searchHomeBased(carId, startNode),
+        searchChord(carId, startNode),
+        searchHierarchical(carId, startNode)
+      ];
+
+      document.getElementById('comparison-subtitle').innerHTML =
+        `Đang so sánh tìm kiếm <span class="font-bold text-slate-800">${carId}</span> từ nút nguồn <span class="font-bold text-slate-800">${startNode}</span> (Nhóm Multicast: <span class="font-bold text-teal-700">${groupName}</span>)`;
+
+      renderComparison(results);
+      addLog(`[SO SÁNH] Đã chạy so sánh tất cả phương pháp tìm ${carId} từ nút ${startNode}.`, 'search');
+      showToast(`Đã hoàn tất so sánh 6 phương pháp cho ${carId}!`, 'success');
+    }
+
+    function runScenarioDemo() {
+      resetSystem(true);
+      addLog('=== BẮT ĐẦU KỊCH BẢN MẪU: CAR_01 DI CHUYỂN 3 → 9 → 17 → 25 ===', 'system');
+      moveCarInternal('CAR_01', 9);
+      moveCarInternal('CAR_01', 17);
+      moveCarInternal('CAR_01', 25);
+
+      document.getElementById('select-search-car').value = 'CAR_01';
+      document.getElementById('select-search-start').value = '3';
+      document.getElementById('select-multicast-group').value = 'G2';
+
+      renderAll();
+      compareAllMethods();
+      // Phát hoạt ảnh Forwarding Pointers để minh họa rõ con trỏ chuyển tiếp
+      animateSearchResult(searchForwardingPointers('CAR_01', 3));
+      showToast('Đã chạy xong kịch bản mẫu CAR_01 (3 → 9 → 17 → 25)!', 'success');
+    }
+
+    function resetSystem(silent = false) {
+      initState();
+      document.getElementById('comparison-subtitle').textContent =
+        'Chưa có dữ liệu so sánh. Hãy bấm nút "So sánh tất cả phương pháp".';
+      document.getElementById('bar-chart').innerHTML =
+        '<p class="text-xs text-slate-400 italic py-4 text-center">Dữ liệu biểu đồ sẽ hiển thị tại đây sau khi chạy so sánh.</p>';
+      document.getElementById('comparison-table-body').innerHTML =
+        '<tr><td colspan="5" class="py-6 text-center text-slate-400 italic">Bấm "So sánh tất cả phương pháp" hoặc "Chạy kịch bản mẫu" để xem bảng kết quả chi tiết.</td></tr>';
+      document.getElementById('animation-step-text').textContent =
+        'Hệ thống đã được đặt lại về trạng thái ban đầu (4 ô tô tại 4 nút).';
+      document.getElementById('animation-step-badge').textContent = 'Sẵn sàng';
+      if (!silent) showToast('Đã đặt lại hệ thống về mặc định.', 'info');
+    }
+
+    function handleAddCar(e) {
+      e.preventDefault();
+      const input = document.getElementById('input-new-car-id');
+      const node = document.getElementById('select-new-car-node').value;
+      const carId = input.value.trim().toUpperCase();
+      if (addCarInternal(carId, node)) {
+        input.value = '';
+        renderAll();
+        showToast(`Đã thêm ô tô ${carId} tại nút ${node}.`, 'success');
+      }
+    }
+
+    function handleMoveCar(e) {
+      e.preventDefault();
+      const carId = document.getElementById('select-move-car').value;
+      const targetNode = document.getElementById('select-move-target').value;
+      if (moveCarInternal(carId, targetNode)) {
+        clearHighlights();
+        renderAll();
+        showToast(`Đã di chuyển ${carId} tới nút ${targetNode}.`, 'success');
+      }
+    }
+
+    function switchView(view) {
+      currentView = view;
+      const ringPanel = document.getElementById('ring-panel');
+      const treePanel = document.getElementById('tree-panel');
+      const vizContainer = document.getElementById('viz-container');
+
+      const tabRing = document.getElementById('tab-ring');
+      const tabTree = document.getElementById('tab-tree');
+      const tabBoth = document.getElementById('tab-both');
+
+      [tabRing, tabTree, tabBoth].forEach(t => {
+        t.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900';
+      });
+
+      const activeCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-white text-sky-700 shadow-sm';
+
+      if (view === 'ring') {
+        tabRing.className = activeCls;
+        ringPanel.classList.remove('hidden');
+        treePanel.classList.add('hidden');
+        vizContainer.className = 'grid grid-cols-1 gap-4 flex-1 items-center';
+      } else if (view === 'tree') {
+        tabTree.className = activeCls;
+        ringPanel.classList.add('hidden');
+        treePanel.classList.remove('hidden');
+        vizContainer.className = 'grid grid-cols-1 gap-4 flex-1 items-center';
+      } else {
+        tabBoth.className = activeCls;
+        ringPanel.classList.remove('hidden');
+        treePanel.classList.remove('hidden');
+        vizContainer.className = 'grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 items-center';
+      }
+      renderSVGs();
+    }
+
+    // =========================================================================
+    // 4. RENDER GIAO DIỆN (BẢNG, BIỂU ĐỒ, SVG)
+    // =========================================================================
+    function renderAll() {
+      renderDropdowns();
+      renderCarsTable();
+      renderSVGs();
+    }
+
+    function renderDropdowns() {
+      const ids = Object.keys(state.cars);
+      document.getElementById('car-count-badge').textContent = `${ids.length} ô tô`;
+
+      ['select-move-car', 'select-search-car'].forEach(selId => {
+        const sel = document.getElementById(selId);
+        const prev = sel.value;
+        sel.innerHTML = ids.map(id => `<option value="${id}">${id} (nút ${state.cars[id].currentNode})</option>`).join('');
+        if (ids.includes(prev)) sel.value = prev;
+      });
+    }
+
+    function renderCarsTable() {
+      const tbody = document.getElementById('cars-table-body');
+      const rows = Object.values(state.cars).map(car => {
+        const histHtml = car.history.map((n, i) =>
+          `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${i === car.history.length - 1 ? 'bg-sky-100 text-sky-800 border border-sky-200' : 'bg-slate-100 text-slate-600'}">${n}</span>`
+        ).join(' <span class="text-slate-400">→</span> ');
+
+        return `
+          <tr class="hover:bg-sky-50/40 transition">
+            <td class="py-3 px-4 font-bold text-slate-900">${car.id}</td>
+            <td class="py-3 px-4 text-center"><span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold text-xs">${car.homeNode}</span></td>
+            <td class="py-3 px-4 text-center"><span class="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 font-bold text-xs">${car.currentNode}</span></td>
+            <td class="py-3 px-4 font-mono text-xs text-slate-700">${car.address}</td>
+            <td class="py-3 px-4 text-center font-mono text-xs font-bold text-indigo-700">${car.chordKey}</td>
+            <td class="py-3 px-4 text-center"><span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-xs">${car.chordOwner}</span></td>
+            <td class="py-3 px-4">${histHtml}</td>
+          </tr>
+        `;
+      }).join('');
+      tbody.innerHTML = rows;
+    }
+
+    function renderComparison(results) {
+      const maxCount = Math.max(...results.map(r => r.path.length), 1);
+
+      // Render Bar Chart
+      const chartHtml = results.map(r => {
+        const pct = Math.round((r.path.length / maxCount) * 100);
+        return `
+          <div class="grid grid-cols-12 items-center gap-3">
+            <div class="col-span-4 sm:col-span-3 text-xs font-semibold text-slate-700 truncate">${r.name}</div>
+            <div class="col-span-6 sm:col-span-7 bg-slate-200/80 rounded-full h-5 overflow-hidden relative">
+              <div class="h-full rounded-full transition-all duration-500 flex items-center justify-end pr-2 text-[11px] font-bold text-white"
+                   style="width: ${Math.max(pct, 12)}%; background-color: ${r.color}">
+                ${r.path.length}
+              </div>
+            </div>
+            <div class="col-span-2 text-right text-xs font-bold text-slate-600">${r.path.length} nút</div>
+          </div>
+        `;
+      }).join('');
+      document.getElementById('bar-chart').innerHTML = chartHtml;
+
+      // Render Table
+      const tbody = document.getElementById('comparison-table-body');
+      tbody.innerHTML = results.map(r => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
+            <span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5" style="background-color:${r.color}"></span>
+            ${r.name}
+          </td>
+          <td class="py-3 px-3 font-mono text-xs ${r.addr ? 'text-emerald-700 font-bold' : 'text-rose-600'}">
+            ${r.addr || 'Không tìm thấy'}
+          </td>
+          <td class="py-3 px-3 font-mono text-xs text-slate-700 whitespace-nowrap">
+            ${r.path.join(' → ')}
+          </td>
+          <td class="py-3 px-3 text-center">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold text-xs text-white" style="background-color:${r.color}">
+              ${r.path.length}
+            </span>
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-600">
+            ${r.steps.join('; ')}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderSVGs() {
+      renderRingSVG();
+      renderTreeSVG();
+    }
+
+    function renderRingSVG() {
+      const svg = document.getElementById('svg-ring');
+      let html = `
+        <defs>
+          <marker id="arrow-fp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#f43f5e" />
+          </marker>
+          <marker id="arrow-search" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+            <path d="M0,0 L9,4.5 L0,9 Z" fill="#0284c7" />
+          </marker>
+        </defs>
+        <!-- Vòng tròn Chord -->
+        <circle cx="300" cy="210" r="138" fill="none" stroke="#cbd5e1" stroke-width="3" stroke-dasharray="6 5" />
+        <text x="300" y="205" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b">Vòng DHT-Chord</text>
+        <text x="300" y="223" text-anchor="middle" font-size="11" fill="#94a3b8">Khóa 0 .. 31 (M = 32)</text>
+      `;
+
+      // Vẽ các con trỏ Forwarding Pointers
+      const fpDrawn = [];
+      NETWORK_NODES.forEach(src => {
+        const ptrs = state.forwardingPointers[src];
+        Object.entries(ptrs).forEach(([carId, dst]) => {
+          const p1 = RING_COORDS[src];
+          const p2 = RING_COORDS[dst];
+          if (!p1 || !p2) return;
+          // Rút ngắn đường mũi tên để không đè vào tâm nút
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const dist = Math.hypot(dx, dy);
+          const ux = dx / dist, uy = dy / dist;
+          const x1 = p1.x + ux * 36;
+          const y1 = p1.y + uy * 36;
+          const x2 = p2.x - ux * 38;
+          const y2 = p2.y - uy * 38;
+          const mx = (x1 + x2) / 2 - uy * 18;
+          const my = (y1 + y2) / 2 + ux * 18;
+
+          html += `
+            <path d="M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}" fill="none" stroke="#f43f5e" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow-fp)" opacity="0.85" />
+            <text x="${mx}" y="${my - 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#e11d48">${carId}</text>
+          `;
+        });
+      });
+
+      // Vẽ các cạnh highlight của hoạt ảnh tìm kiếm
+      highlightedEdges.forEach(([u, v]) => {
+        const p1 = RING_COORDS[u];
+        const p2 = RING_COORDS[v];
+        if (!p1 || !p2) return;
+        const dx = p2.x - p1.x, dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy);
+        const ux = dx / dist, uy = dy / dist;
+        const x1 = p1.x + ux * 36, y1 = p1.y + uy * 36;
+        const x2 = p2.x - ux * 38, y2 = p2.y - uy * 38;
+
+        html += `
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#0284c7" stroke-width="4" class="animated-edge" marker-end="url(#arrow-search)" />
+        `;
+      });
+
+      // Vẽ 4 nút mạng
+      NETWORK_NODES.forEach(n => {
+        const pos = RING_COORDS[n];
+        const isHighlighted = highlightedNodes.includes(n);
+        const isFound = foundNode === n;
+        const carsHere = Object.keys(state.nodeStorage[n]);
+
+        const fill = isFound ? '#10b981' : (isHighlighted ? '#0284c7' : '#ffffff');
+        const stroke = isFound ? '#059669' : (isHighlighted ? '#0369a1' : '#334155');
+        const textColor = (isFound || isHighlighted) ? '#ffffff' : '#0f172a';
+
+        html += `<g transform="translate(${pos.x}, ${pos.y})">`;
+        if (isHighlighted || isFound) {
+          html += `<circle r="34" fill="none" stroke="${isFound ? '#10b981' : '#0ea5e9'}" stroke-width="3" class="pulse-ring" />`;
+        }
+        html += `
+          <circle r="32" fill="${fill}" stroke="${stroke}" stroke-width="3" class="node-circle ${isFound ? 'node-found' : isHighlighted ? 'node-active' : ''}" />
+          <text y="-2" text-anchor="middle" font-size="11" font-weight="600" fill="${(isFound || isHighlighted) ? '#e0f2fe' : '#64748b'}">NÚT</text>
+          <text y="15" text-anchor="middle" font-size="18" font-weight="800" fill="${textColor}">${n}</text>
+        `;
+
+        // Nhãn các xe đang đỗ tại nút
+        if (carsHere.length > 0) {
+          const offsetY = n === 3 ? -52 : (n === 17 ? 52 : (n === 9 ? 52 : 52));
+          const badgeW = Math.max(carsHere.length * 56, 62);
+          html += `
+            <rect x="${-badgeW / 2}" y="${offsetY - 12}" width="${badgeW}" height="22" rx="11" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.2" />
+            <text x="0" y="${offsetY + 3}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0369a1">${carsHere.join(', ')}</text>
+          `;
+        }
+        html += `</g>`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    function renderTreeSVG() {
+      const svg = document.getElementById('svg-tree');
+      const edges = [
+        ['ROOT', 'R1'], ['ROOT', 'R2'],
+        ['R1', 3], ['R1', 9],
+        ['R2', 17], ['R2', 25]
+      ];
+
+      let html = `
+        <defs>
+          <marker id="arrow-tree" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#10b981" />
+          </marker>
+        </defs>
+      `;
+
+      // Vẽ cạnh tĩnh của cây
+      edges.forEach(([p, c]) => {
+        const p1 = TREE_COORDS[p], p2 = TREE_COORDS[c];
+        html += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#cbd5e1" stroke-width="3" />`;
+      });
+
+      // Vẽ cạnh highlight của hoạt ảnh tìm kiếm
+      highlightedEdges.forEach(([u, v]) => {
+        const p1 = TREE_COORDS[u], p2 = TREE_COORDS[v];
+        if (!p1 || !p2) return;
+        html += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#10b981" stroke-width="4.5" class="animated-edge" />`;
+      });
+
+      // Vẽ các nút trên cây
+      Object.entries(TREE_COORDS).forEach(([id, pos]) => {
+        const key = isNaN(id) ? id : Number(id);
+        const isHighlighted = highlightedNodes.includes(key);
+        const isFound = foundNode === key;
+        const isLeaf = !isNaN(id);
+        const radius = id === 'ROOT' ? 32 : (isLeaf ? 28 : 26);
+
+        const fill = isFound ? '#10b981' : (isHighlighted ? '#0ea5e9' : (isLeaf ? '#ffffff' : '#eef2ff'));
+        const stroke = isFound ? '#059669' : (isHighlighted ? '#0284c7' : (isLeaf ? '#334155' : '#6366f1'));
+        const textColor = (isFound || isHighlighted) ? '#ffffff' : '#1e293b';
+
+        html += `<g transform="translate(${pos.x}, ${pos.y})">`;
+        if (isHighlighted || isFound) {
+          html += `<circle r="${radius + 4}" fill="none" stroke="${isFound ? '#10b981' : '#0ea5e9'}" stroke-width="3" class="pulse-ring" />`;
+        }
+        html += `
+          <circle r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="3" />
+          <text y="5" text-anchor="middle" font-size="${isLeaf ? 16 : 12.5}" font-weight="800" fill="${textColor}">${id}</text>
+        `;
+
+        if (isLeaf) {
+          const carsHere = Object.keys(state.nodeStorage[key]);
+          if (carsHere.length > 0) {
+            const w = Math.max(carsHere.length * 56, 62);
+            html += `
+              <rect x="${-w / 2}" y="38" width="${w}" height="22" rx="11" fill="#dcfce7" stroke="#4ade80" stroke-width="1.2" />
+              <text x="0" y="53" text-anchor="middle" font-size="10.5" font-weight="700" fill="#166534">${carsHere.join(', ')}</text>
+            `;
+          }
+        }
+        html += `</g>`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 5. NHẬT KÝ (LOG) & TOAST
+    // =========================================================================
+    function addLog(message, type = 'info') {
+      const container = document.getElementById('log-container');
+      const time = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+      const colors = {
+        system: 'text-amber-300',
+        info: 'text-sky-300',
+        move: 'text-indigo-300',
+        search: 'text-emerald-300'
+      };
+      const div = document.createElement('div');
+      div.className = 'leading-relaxed border-b border-slate-800 pb-1';
+      div.innerHTML = `<span class="text-slate-500">[${time}]</span> <span class="${colors[type] || 'text-slate-200'}">${message}</span>`;
+      container.prepend(div);
+    }
+
+    function clearLogs() {
+      document.getElementById('log-container').innerHTML = '';
+      addLog('Đã xóa nhật ký hệ thống.', 'system');
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : type === 'warning' ? 'bg-amber-600' : 'bg-sky-600';
+      const el = document.createElement('div');
+      el.className = `${bg} text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium pointer-events-auto transition-all duration-300`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(10px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // Khởi chạy ứng dụng khi tải trang xong
+    window.onload = function () {
+      initState();
+    };
+  </script>
+</body>
+</html>
